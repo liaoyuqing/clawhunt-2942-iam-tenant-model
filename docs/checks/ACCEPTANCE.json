@@ -1,0 +1,72 @@
+{
+  "recorded_at": "2026-12-09T05:39:34+00:00",
+  "database": "postgresql+psycopg://postgres:***@<db-host>:<db-port>/<db-name>",
+  "schema": "tenant_checks",
+  "steps": {
+    "upgrade_head": {
+      "cmd": "-m alembic upgrade head",
+      "exit": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -> ee1e5b6aa42c, tenant base: organizations, sites, employees stub\n"
+    },
+    "current_after_upgrade": {
+      "cmd": "-m alembic current",
+      "exit": 0,
+      "output": "ee1e5b6aa42c (head)\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\n"
+    },
+    "check_no_drift": {
+      "cmd": "-m alembic check",
+      "exit": 0,
+      "output": "No new upgrade operations detected.\nINFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\n"
+    },
+    "downgrade_minus_one": {
+      "cmd": "-m alembic downgrade -1",
+      "exit": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running downgrade ee1e5b6aa42c -> , tenant base: organizations, sites, employees stub\n"
+    },
+    "current_after_downgrade": {
+      "cmd": "-m alembic current",
+      "exit": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\n"
+    },
+    "upgrade_head_again": {
+      "cmd": "-m alembic upgrade head",
+      "exit": 0,
+      "output": "INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.\nINFO  [alembic.runtime.migration] Will assume transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -> ee1e5b6aa42c, tenant base: organizations, sites, employees stub\n"
+    },
+    "seed_first_run": {
+      "cmd": "scripts/seed_tenant.py",
+      "exit": 0,
+      "output": "database: postgresql+psycopg://postgres:***@<db-host>:<db-port>/<db-name>\n  organization: inserted\n  site:demo-01: inserted\n  site:demo-02: inserted\n  site:demo-03: inserted\n  transaction: pending commit\ncounts before: organizations=0 sites=0\ncounts after : organizations=1 sites=3\n"
+    },
+    "seed_second_run": {
+      "cmd": "scripts/seed_tenant.py",
+      "exit": 0,
+      "output": "database: postgresql+psycopg://postgres:***@<db-host>:<db-port>/<db-name>\n  organization: kept\n  site:demo-01: kept\n  site:demo-02: kept\n  site:demo-03: kept\n  transaction: pending commit\ncounts before: organizations=1 sites=3\ncounts after : organizations=1 sites=3\n"
+    },
+    "seed_dry_run": {
+      "cmd": "scripts/seed_tenant.py --dry-run",
+      "exit": 0,
+      "output": "database: postgresql+psycopg://postgres:***@<db-host>:<db-port>/<db-name>\n  organization: kept\n  site:demo-01: kept\n  site:demo-02: kept\n  site:demo-03: kept\n  transaction: rolled back (dry run)\ncounts before: organizations=1 sites=3\ncounts after : organizations=1 sites=3\n"
+    },
+    "ac2_duplicate_index": {
+      "create_org": "('ac2-group',)",
+      "first_insert": "('ac2-01',)",
+      "duplicate_insert": "UniqueViolation: duplicate key value violates unique constraint \"uq_sites_org_code_active\"\nDETAIL:  Key (org_id, code)=(7d294b10-3d89-47e9-9c62-f144398b1ae3, ac2-01) already exists.",
+      "soft_delete": "('ac2-01', True)",
+      "reuse_after_soft_delete": "('ac2-01',)",
+      "live_rows_with_code": "(1,)"
+    },
+    "pytest": {
+      "cmd": "-m pytest -p no:warnings",
+      "exit": 0,
+      "output": ".................                                                        [100%]\n17 passed in 42.82s\n"
+    },
+    "pytest_passed": 17,
+    "ddl_organizations": {
+      "output": "CREATE TABLE organizations (\n\tid UUID DEFAULT gen_random_uuid() NOT NULL, \n\tcode VARCHAR(32) NOT NULL, \n\tname VARCHAR(128) NOT NULL, \n\tstatus VARCHAR(16) DEFAULT 'active' NOT NULL, \n\tsettings JSONB DEFAULT '{}'::jsonb NOT NULL, \n\tcreated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n\tcreated_by UUID, \n\tupdated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n\tdeleted_at TIMESTAMP WITH TIME ZONE, \n\tCONSTRAINT pk_organizations PRIMARY KEY (id), \n\tCONSTRAINT uq_organizations_code UNIQUE (code), \n\tCONSTRAINT ck_organizations_code_format CHECK (code ~ '^[a-z0-9-]{3,32}$'), \n\tCONSTRAINT organization_status CHECK (status IN ('active', 'suspended'))\n)"
+    },
+    "ddl_sites": {
+      "output": "CREATE TABLE sites (\n\tid UUID DEFAULT gen_random_uuid() NOT NULL, \n\torg_id UUID NOT NULL, \n\tsite_id UUID, \n\tcode VARCHAR(32) NOT NULL, \n\tname VARCHAR(128) NOT NULL, \n\tcity VARCHAR(64), \n\ttimezone VARCHAR(64) DEFAULT 'Asia/Shanghai' NOT NULL, \n\tstatus VARCHAR(16) DEFAULT 'preparing' NOT NULL, \n\topened_at TIMESTAMP WITH TIME ZONE, \n\tcreated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n\tcreated_by UUID, \n\tupdated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \n\tdeleted_at TIMESTAMP WITH TIME ZONE, \n\tCONSTRAINT pk_sites PRIMARY KEY (id), \n\tCONSTRAINT ck_sites_code_format CHECK (code ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'), \n\tCONSTRAINT ck_sites_timezone_not_blank CHECK (length(btrim(timezone)) > 0), \n\tCONSTRAINT fk_sites_org_id FOREIGN KEY(org_id) REFERENCES organizations (id) ON DELETE RESTRICT, \n\tCONSTRAINT site_status CHECK (status IN ('preparing', 'active', 'closed'))\n)"
+    }
+  }
+}
